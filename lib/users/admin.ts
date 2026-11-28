@@ -2,7 +2,11 @@
 
 import { and, sql, eq, desc } from "drizzle-orm";
 import type { DbClient } from "@/lib/db/client";
-import { user as userTable, company as companyTable, auditLog } from "@/lib/db/schema";
+import {
+  user as userTable,
+  company as companyTable,
+  auditLog,
+} from "@/lib/db/schema";
 import { createToken } from "@/lib/auth/tokens";
 import { sendMail } from "@/lib/email/send";
 import { setupInvitation } from "@/lib/email/templates";
@@ -16,14 +20,17 @@ export interface AdminUserListItem {
   name: string;
   role: UserRole;
   active: boolean;
-  hasPassword: boolean; // false = noch nicht aktiviert
+  hasPassword: boolean;
   lastLoginAt: Date | null;
   createdAt: Date;
   companyId: string;
   companyName: string;
 }
 
-export async function listUsers(admin: SessionUser, requestDb: DbClient): Promise<AdminUserListItem[]> {
+export async function listUsers(
+  admin: SessionUser,
+  requestDb: DbClient,
+): Promise<AdminUserListItem[]> {
   const rows = await requestDb
     .select({
       id: userTable.id,
@@ -41,6 +48,7 @@ export async function listUsers(admin: SessionUser, requestDb: DbClient): Promis
     .innerJoin(companyTable, eq(companyTable.id, userTable.companyId))
     .where(eq(userTable.companyId, admin.companyId))
     .orderBy(desc(userTable.createdAt));
+
   return rows.map((r) => ({
     id: r.id,
     email: r.email,
@@ -55,9 +63,15 @@ export async function listUsers(admin: SessionUser, requestDb: DbClient): Promis
   }));
 }
 
-export async function listCompanies(admin: SessionUser, requestDb: DbClient) {
+export async function listCompanies(
+  admin: SessionUser,
+  requestDb: DbClient,
+) {
   return requestDb
-    .select({ id: companyTable.id, name: companyTable.name })
+    .select({
+      id: companyTable.id,
+      name: companyTable.name,
+    })
     .from(companyTable)
     .where(eq(companyTable.id, admin.companyId))
     .orderBy(companyTable.name);
@@ -73,15 +87,25 @@ export async function inviteUser(
   input: InviteUserInput,
   inviter: SessionUser,
   requestDb: DbClient,
-): Promise<{ userId: string; emailSent: boolean; emailError?: string }> {
-  // Email darf noch nicht existieren
+  basisUrl: string,
+): Promise<{
+  userId: string;
+  emailSent: boolean;
+  emailError?: string;
+}> {
+  // E-Mail in der ausgewählten Datenbank prüfen.
   const existing = await requestDb
     .select({ id: userTable.id })
     .from(userTable)
     .where(eq(userTable.email, input.email.toLowerCase()))
     .limit(1);
+
   if (existing.length > 0) {
-    throw new HttpError(409, "USER_EXISTS", "Diese E-Mail ist schon vergeben");
+    throw new HttpError(
+      409,
+      "USER_EXISTS",
+      "Diese E-Mail ist schon vergeben",
+    );
   }
 
   const newUserId = await requestDb.transaction(async (tx) => {
@@ -93,21 +117,33 @@ export async function inviteUser(
         role: input.role,
         companyId: inviter.companyId,
         active: true,
-        passwordHash: null, // wird beim Setup gesetzt
+        passwordHash: null,
       })
       .returning({ id: userTable.id });
+
     return res[0]!.id;
   });
 
-  const { rawToken } = await createToken(requestDb, newUserId, "setup");
-  const baseUrl = process.env.AUTH_URL ?? "http://localhost:3000";
-  const setupUrl = `${baseUrl}/auth/setup?token=${encodeURIComponent(rawToken)}`;
+  // Token und Einladungslink gehören zum gleichen Vertriebsbereich.
+  const { rawToken } = await createToken(
+    requestDb,
+    newUserId,
+    "setup",
+  );
+
+  const setupUrl =
+    `${basisUrl}/auth/setup?token=${encodeURIComponent(rawToken)}`;
+
   const tpl = setupInvitation({
-    appUrl: baseUrl,
+    appUrl: basisUrl,
     recipientName: input.name,
     setupUrl,
   });
-  const mailRes = await sendMail({ to: input.email, ...tpl });
+
+  const mailRes = await sendMail({
+    to: input.email,
+    ...tpl,
+  });
 
   await requestDb.insert(auditLog).values({
     companyId: inviter.companyId,
@@ -149,14 +185,26 @@ export async function updateUser(
       companyId: userTable.companyId,
     })
     .from(userTable)
-    .where(and(eq(userTable.id, id), eq(userTable.companyId, admin.companyId)))
+    .where(
+      and(
+        eq(userTable.id, id),
+        eq(userTable.companyId, admin.companyId),
+      ),
+    )
     .limit(1);
+
   if (existing.length === 0) {
-    throw new HttpError(404, "USER_NOT_FOUND", "Benutzer nicht gefunden");
+    throw new HttpError(
+      404,
+      "USER_NOT_FOUND",
+      "Benutzer nicht gefunden",
+    );
   }
+
   const before = existing[0]!;
 
   const updates: Record<string, unknown> = {};
+
   if (input.role !== undefined) updates.role = input.role;
   if (input.active !== undefined) updates.active = input.active;
   if (input.name !== undefined) updates.name = input.name;
@@ -167,16 +215,33 @@ export async function updateUser(
     await tx
       .update(userTable)
       .set(updates)
-      .where(and(eq(userTable.id, id), eq(userTable.companyId, admin.companyId)));
-    if (input.role !== undefined && input.role !== before.role) {
+      .where(
+        and(
+          eq(userTable.id, id),
+          eq(userTable.companyId, admin.companyId),
+        ),
+      );
+
+    if (
+      input.role !== undefined &&
+      input.role !== before.role
+    ) {
       await tx.insert(auditLog).values({
         companyId: admin.companyId,
         userId: admin.id,
         event: AUDIT_EVENTS.USER_ROLE_CHANGED,
-        payload: { user_id: id, before: before.role, after: input.role },
+        payload: {
+          user_id: id,
+          before: before.role,
+          after: input.role,
+        },
       });
     }
-    if (input.active !== undefined && input.active !== before.active) {
+
+    if (
+      input.active !== undefined &&
+      input.active !== before.active
+    ) {
       await tx.insert(auditLog).values({
         companyId: admin.companyId,
         userId: admin.id,
@@ -192,8 +257,12 @@ export async function updateUser(
 export async function resendInvitation(
   id: string,
   inviter: SessionUser,
-  requestDb: DbClient
-): Promise<{ emailSent: boolean; emailError?: string }> {
+  requestDb: DbClient,
+  basisUrl: string,
+): Promise<{
+  emailSent: boolean;
+  emailError?: string;
+}> {
   const rows = await requestDb
     .select({
       id: userTable.id,
@@ -203,11 +272,24 @@ export async function resendInvitation(
       companyId: userTable.companyId,
     })
     .from(userTable)
-    .where(and(eq(userTable.id, id), eq(userTable.companyId, inviter.companyId)))
+    .where(
+      and(
+        eq(userTable.id, id),
+        eq(userTable.companyId, inviter.companyId),
+      ),
+    )
     .limit(1);
-  if (rows.length === 0)
-    throw new HttpError(404, "USER_NOT_FOUND", "Benutzer nicht gefunden");
+
+  if (rows.length === 0) {
+    throw new HttpError(
+      404,
+      "USER_NOT_FOUND",
+      "Benutzer nicht gefunden",
+    );
+  }
+
   const u = rows[0]!;
+
   if (u.passwordHash) {
     throw new HttpError(
       409,
@@ -216,22 +298,34 @@ export async function resendInvitation(
     );
   }
 
-  // Alte Setup-Tokens invalidieren
+  // Alte Setup-Tokens in der ausgewählten Datenbank invalidieren.
   await requestDb.execute(sql`
     UPDATE password_reset_token
     SET consumed_at = NOW()
-    WHERE user_id = ${id}::uuid AND purpose = 'setup' AND consumed_at IS NULL
+    WHERE user_id = ${id}::uuid
+      AND purpose = 'setup'
+      AND consumed_at IS NULL
   `);
 
-  const { rawToken } = await createToken(requestDb, id, "setup");
-  const baseUrl = process.env.AUTH_URL ?? "http://localhost:3000";
-  const setupUrl = `${baseUrl}/auth/setup?token=${encodeURIComponent(rawToken)}`;
+  const { rawToken } = await createToken(
+    requestDb,
+    id,
+    "setup",
+  );
+
+  const setupUrl =
+    `${basisUrl}/auth/setup?token=${encodeURIComponent(rawToken)}`;
+
   const tpl = setupInvitation({
-    appUrl: baseUrl,
+    appUrl: basisUrl,
     recipientName: u.name,
     setupUrl,
   });
-  const mailRes = await sendMail({ to: u.email, ...tpl });
+
+  const mailRes = await sendMail({
+    to: u.email,
+    ...tpl,
+  });
 
   await requestDb.insert(auditLog).values({
     companyId: inviter.companyId,
@@ -245,5 +339,8 @@ export async function resendInvitation(
     },
   });
 
-  return { emailSent: mailRes.ok, emailError: mailRes.ok ? undefined : mailRes.error };
+  return {
+    emailSent: mailRes.ok,
+    emailError: mailRes.ok ? undefined : mailRes.error,
+  };
 }

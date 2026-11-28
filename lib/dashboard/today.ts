@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { db } from "@/lib/db/client";
+import type { DbClient } from "@/lib/db/client";
 import type {
   SalesStage,
   InterestLevel,
@@ -23,6 +23,7 @@ import type {
 export async function getEmployeeTodayDashboard(
   companyId: string,
   userId: string,
+  anfrageDb: DbClient,
   userName = "Vertrieb",
   now = new Date(),
 ): Promise<EmployeeTodayDashboardData> {
@@ -40,7 +41,7 @@ export async function getEmployeeTodayDashboard(
     highPriorityRowsRes,
   ] = await Promise.all([
     // 1. Genaue Zählung offener Wiedervorlagen (überfällig vs. heute fällig)
-    db.execute<{ overdue_count: number; today_count: number }>(sql`
+    anfrageDb.execute<{ overdue_count: number; today_count: number }>(sql`
       SELECT
         COUNT(*) FILTER (WHERE fu.due_at < ${startOfToday})::int AS overdue_count,
         COUNT(*) FILTER (WHERE fu.due_at >= ${startOfToday} AND fu.due_at <= ${endOfToday})::int AS today_count
@@ -52,7 +53,7 @@ export async function getEmployeeTodayDashboard(
     `),
 
     // 2. Details für offene Wiedervorlagen bis einschließlich heute
-    db.execute<{
+    anfrageDb.execute<{
       id: string;
       market_id: string;
       market_name: string;
@@ -78,7 +79,7 @@ export async function getEmployeeTodayDashboard(
     `),
 
     // 3. Anzahl mir zugewiesener aktiver Kunden
-    db.execute<{ count: number }>(sql`
+    anfrageDb.execute<{ count: number }>(sql`
       SELECT COUNT(*)::int AS count
       FROM market m
       WHERE m.company_id = ${companyId}::uuid
@@ -88,7 +89,7 @@ export async function getEmployeeTodayDashboard(
     `),
 
     // 4. Pipeline-Zusammenfassung nach Verkaufsphase
-    db.execute<{ sales_stage: SalesStage; count: number }>(sql`
+    anfrageDb.execute<{ sales_stage: SalesStage; count: number }>(sql`
       SELECT
         m.sales_stage,
         COUNT(*)::int AS count
@@ -101,7 +102,7 @@ export async function getEmployeeTodayDashboard(
     `),
 
     // 5. Persönliche Aktivität dieser Kalenderwoche (Mo–So in Berlin)
-    db.execute<{
+    anfrageDb.execute<{
       contacts: number;
       visits: number;
       phone_calls: number;
@@ -125,7 +126,7 @@ export async function getEmployeeTodayDashboard(
     `),
 
     // 6. Anzahl Kunden mit hoher Priorität (zugewiesen, nicht no_contact, nicht gewonnen/verloren, letztes Interesse hoch)
-    db.execute<{ count: number }>(sql`
+    anfrageDb.execute<{ count: number }>(sql`
       SELECT COUNT(*)::int AS count
       FROM market m
       LEFT JOIN LATERAL (
@@ -145,7 +146,7 @@ export async function getEmployeeTodayDashboard(
     `),
 
     // 7. Liste der Kunden mit hoher Priorität (max. 5)
-    db.execute<{
+    anfrageDb.execute<{
       id: string;
       name: string;
       district: string | null;

@@ -1,7 +1,7 @@
 // Report-Queries.
 
 import { sql } from "drizzle-orm";
-import { db } from "@/lib/db/client";
+import type { DbClient } from "@/lib/db/client";
 
 export interface OverviewReport {
   period: { from: string; to: string };
@@ -17,8 +17,9 @@ export async function overviewReport(
   companyId: string,
   from: Date,
   to: Date,
+  anfrageDb: DbClient,
 ): Promise<OverviewReport> {
-  const result = await db.execute<{
+  const result = await anfrageDb.execute<{
     type: string;
     result: string | null;
     count: string;
@@ -96,8 +97,8 @@ export interface StaleMarket {
   lastActionAt: string | null;
 }
 
-export async function staleMarkets(companyId: string): Promise<StaleMarket[]> {
-  const result = await db.execute<{
+export async function staleMarkets(companyId: string, anfrageDb: DbClient): Promise<StaleMarket[]> {
+  const result = await anfrageDb.execute<{
     market_id: string;
     market_name: string;
     city: string;
@@ -172,8 +173,8 @@ export interface NewMarketReport {
   similarCount: number;
 }
 
-export async function newMarketsReport(companyId: string, days = 30): Promise<NewMarketReport[]> {
-  const result = await db.execute<{
+export async function newMarketsReport(companyId: string, anfrageDb: DbClient, days = 30): Promise<NewMarketReport[]> {
+  const result = await anfrageDb.execute<{
     id: string;
     name: string;
     gln: string;

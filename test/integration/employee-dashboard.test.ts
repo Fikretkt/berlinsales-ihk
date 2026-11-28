@@ -74,13 +74,13 @@ describe("Sprint 007 — Employee Dashboard Integration Suite", () => {
       bobUser, ctx.db,
     );
 
-    const aliceDashboard = await getEmployeeTodayDashboard(companyId, aliceId);
+    const aliceDashboard = await getEmployeeTodayDashboard(companyId, aliceId, ctx.db);
     expect(aliceDashboard.summary.assignedCustomers).toBe(2);
     expect(aliceDashboard.pipeline.neu).toBe(1);
     expect(aliceDashboard.pipeline.kontaktiert).toBe(1);
     expect(aliceDashboard.pipeline.interesse).toBe(0);
 
-    const bobDashboard = await getEmployeeTodayDashboard(companyId, bobId);
+    const bobDashboard = await getEmployeeTodayDashboard(companyId, bobId, ctx.db);
     expect(bobDashboard.summary.assignedCustomers).toBe(1);
     expect(bobDashboard.pipeline.interesse).toBe(1);
     expect(bobDashboard.pipeline.neu).toBe(0);
@@ -104,7 +104,7 @@ describe("Sprint 007 — Employee Dashboard Integration Suite", () => {
     );
 
     // Dashboard for user A in company A
-    const dashA = await getEmployeeTodayDashboard(companyA, userA);
+    const dashA = await getEmployeeTodayDashboard(companyA, userA, ctx.db);
     expect(dashA.summary.assignedCustomers).toBe(0);
     expect(dashA.pipeline.angebot).toBe(0);
     expect(dashA.overdueFollowUps).toHaveLength(0);
@@ -156,7 +156,7 @@ describe("Sprint 007 — Employee Dashboard Integration Suite", () => {
       [marketFuture, repId, futureDate],
     );
 
-    const dashboard = await getEmployeeTodayDashboard(companyId, repId);
+    const dashboard = await getEmployeeTodayDashboard(companyId, repId, ctx.db);
 
     // Summary counts
     expect(dashboard.summary.overdueFollowUps).toBe(1);
@@ -238,7 +238,7 @@ describe("Sprint 007 — Employee Dashboard Integration Suite", () => {
       ctx.db,
     );
 
-    const dashboard = await getEmployeeTodayDashboard(companyId, repId);
+    const dashboard = await getEmployeeTodayDashboard(companyId, repId, ctx.db);
 
     expect(dashboard.summary.highPriorityCustomers).toBe(1);
     expect(dashboard.highPriorityCustomers).toHaveLength(1);
@@ -277,13 +277,13 @@ describe("Sprint 007 — Employee Dashboard Integration Suite", () => {
       repB, ctx.db,
     );
 
-    const dashA = await getEmployeeTodayDashboard(companyId, userA);
+    const dashA = await getEmployeeTodayDashboard(companyId, userA, ctx.db);
     expect(dashA.weeklyActivity.contacts).toBe(2);
     expect(dashA.weeklyActivity.visits).toBe(1);
     expect(dashA.weeklyActivity.phoneCalls).toBe(1);
     expect(dashA.weeklyActivity.wins).toBe(1);
 
-    const dashB = await getEmployeeTodayDashboard(companyId, userB);
+    const dashB = await getEmployeeTodayDashboard(companyId, userB, ctx.db);
     expect(dashB.weeklyActivity.contacts).toBe(1);
     expect(dashB.weeklyActivity.visits).toBe(1);
     expect(dashB.weeklyActivity.phoneCalls).toBe(0);
@@ -295,7 +295,7 @@ describe("Sprint 007 — Employee Dashboard Integration Suite", () => {
     const companyId = await makeCompany(ctx);
     const newUserId = await makeUser(ctx, { companyId, name: "Fresh Employee" });
 
-    const dash = await getEmployeeTodayDashboard(companyId, newUserId);
+    const dash = await getEmployeeTodayDashboard(companyId, newUserId, ctx.db);
     expect(dash.summary.assignedCustomers).toBe(0);
     expect(dash.summary.overdueFollowUps).toBe(0);
     expect(dash.summary.dueTodayFollowUps).toBe(0);
