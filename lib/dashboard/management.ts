@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { db } from "@/lib/db/client";
+import type { DbClient } from "@/lib/db/client";
 import type {
   SalesStage,
   CurrentSolution,
@@ -29,6 +29,7 @@ import { FEEDBACK_REASON_DISPLAY } from "@/lib/sales/display";
 
 export async function getManagementDashboard(
   companyId: string,
+  anfrageDb: DbClient,
   periodKey: ManagementPeriodKey = "week",
   now = new Date(),
 ): Promise<ManagementDashboardData> {
@@ -48,7 +49,7 @@ export async function getManagementDashboard(
     interestRes,
   ] = await Promise.all([
     // 1. Flow: Aggregierte Aktivitätsmetriken im ausgewählten Zeitraum
-    db.execute<{
+    anfrageDb.execute<{
       contacts: number;
       visits: number;
       phone_calls: number;
@@ -78,7 +79,7 @@ export async function getManagementDashboard(
     `),
 
     // 2. Snapshot: Zählung offener Wiedervorlagen (überfällig, heute fällig, diese Woche fällig)
-    db.execute<{
+    anfrageDb.execute<{
       overdue_count: number;
       due_today_count: number;
       due_this_week_count: number;
@@ -94,7 +95,7 @@ export async function getManagementDashboard(
     `),
 
     // 3. Snapshot: Top 10 älteste überfällige Wiedervorlagen mit Details
-    db.execute<{
+    anfrageDb.execute<{
       id: string;
       market_id: string;
       market_name: string;
@@ -125,7 +126,7 @@ export async function getManagementDashboard(
     `),
 
     // 4. Snapshot: Unternehmensweite Sales-Pipeline nach Phase
-    db.execute<{ sales_stage: SalesStage; count: number }>(sql`
+    anfrageDb.execute<{ sales_stage: SalesStage; count: number }>(sql`
       SELECT
         m.sales_stage,
         COUNT(*)::int AS count
@@ -137,7 +138,7 @@ export async function getManagementDashboard(
     `),
 
     // 5. Teamleistung: Aktive Mitarbeiter mit getrennten Sub-CTEs (keine Zeilen-Multiplikation)
-    db.execute<{
+    anfrageDb.execute<{
       id: string;
       name: string;
       email: string;
@@ -217,7 +218,7 @@ export async function getManagementDashboard(
     `),
 
     // 6. Flow: Häufigste Feedback-Gründe im ausgewählten Zeitraum (strukturiert, ohne PII)
-    db.execute<{ feedback_reason: FeedbackReason; count: number }>(sql`
+    anfrageDb.execute<{ feedback_reason: FeedbackReason; count: number }>(sql`
       SELECT
         a.feedback_reason,
         COUNT(*)::int AS count
@@ -232,7 +233,7 @@ export async function getManagementDashboard(
     `),
 
     // 7. Snapshot: Verteilung der aktuellen Zahlungslösungen im Kundenbestand
-    db.execute<{ current_solution: CurrentSolution; count: number }>(sql`
+    anfrageDb.execute<{ current_solution: CurrentSolution; count: number }>(sql`
       SELECT
         m.current_solution,
         COUNT(*)::int AS count
@@ -245,7 +246,7 @@ export async function getManagementDashboard(
     `),
 
     // 8. Snapshot: Kundenzufriedenheit im Kundenbestand
-    db.execute<{ satisfaction: CustomerSatisfaction; count: number }>(sql`
+    anfrageDb.execute<{ satisfaction: CustomerSatisfaction; count: number }>(sql`
       SELECT
         m.satisfaction,
         COUNT(*)::int AS count
@@ -258,7 +259,7 @@ export async function getManagementDashboard(
     `),
 
     // 9. Snapshot: Zuletzt bekannter Kunden-Interessensstand pro Kunde
-    db.execute<{ interest_level: InterestLevel; count: number }>(sql`
+    anfrageDb.execute<{ interest_level: InterestLevel; count: number }>(sql`
       WITH latest_interest AS (
         SELECT DISTINCT ON (a.market_id)
           a.market_id,

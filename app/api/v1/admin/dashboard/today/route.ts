@@ -2,9 +2,10 @@
 // Tag = Berlin-Zeit ab 00:00 lokal.
 
 import { sql } from "drizzle-orm";
-import { db } from "@/lib/db/client";
 import { requireAdmin } from "@/lib/auth/session";
 import { ok, withErrorHandler } from "@/lib/http/response";
+import { hostDbAuswahl } from "@/lib/db/dbAuswahl";
+import { HttpError } from "@/lib/http/errors";
 
 type Breakdown = {
   visit_success: number;
@@ -31,12 +32,19 @@ type UserRow = {
   markets_touched: number;
 };
 
-export async function GET() {
+export async function GET(req: Request) {
   return withErrorHandler(async () => {
-    const me = await requireAdmin();
+    const host = req.headers.get("host");
+
+    if (!host) {
+      throw new HttpError(400, "HOST_REQUIRED", "Host fehlt");
+    }
+
+    const anfrageDb = hostDbAuswahl(host);
+    const me = await requireAdmin(anfrageDb);
 
     // Berlin-Tagesstart in UTC umrechnen (Postgres macht das)
-    const rows = (await db.execute(sql`
+    const rows = (await anfrageDb.execute(sql`
       WITH today_bounds AS (
         SELECT
           (date_trunc('day', NOW() AT TIME ZONE 'Europe/Berlin') AT TIME ZONE 'Europe/Berlin') AS day_start,
@@ -78,8 +86,8 @@ export async function GET() {
       ORDER BY actions_total DESC, u.name ASC
     `)).rows as unknown as UserRow[];
 
-    // Recent activity feed (last 20 actions today, all users)
-    const feedRows = (await db.execute(sql`
+    // Letzte 20 Aktivitäten des heutigen Tages.
+    const feedRows = (await anfrageDb.execute(sql`
       WITH today_bounds AS (
         SELECT
           (date_trunc('day', NOW() AT TIME ZONE 'Europe/Berlin') AT TIME ZONE 'Europe/Berlin') AS day_start,

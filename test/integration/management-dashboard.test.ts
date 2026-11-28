@@ -82,17 +82,17 @@ describe("Sprint 008 — Management Dashboard Integration Suite", () => {
     // Activity on Company B
     await insertAction(
       { marketId: marketB, type: "visit", contactType: "visit", result: "success", salesStage: "gewonnen", salesValue: 1000 },
-      sessionB,
+      sessionB, ctx.db,
     );
 
-    const dashA = await getManagementDashboard(companyA, "week");
+    const dashA = await getManagementDashboard(companyA, ctx.db, "week");
     expect(dashA.activity.contacts).toBe(0);
     expect(dashA.activity.wins).toBe(0);
     expect(dashA.activity.visits).toBe(0);
     expect(dashA.wonSalesValue).toBeNull();
     expect(dashA.pipeline.gewonnen).toBe(0);
 
-    const dashB = await getManagementDashboard(companyB, "week");
+    const dashB = await getManagementDashboard(companyB, ctx.db, "week");
     expect(dashB.activity.contacts).toBe(1);
     expect(dashB.activity.wins).toBe(1);
     expect(dashB.wonSalesValue).toBe(1000);
@@ -110,15 +110,15 @@ describe("Sprint 008 — Management Dashboard Integration Suite", () => {
     // Contact 1: Today visit
     await insertAction(
       { marketId: mToday1, type: "visit", contactType: "visit", result: "success" },
-      repSession,
+      repSession, ctx.db,
     );
     // Contact 2: Today phone call
     await insertAction(
       { marketId: mToday2, type: "visit", contactType: "phone", result: "success" },
-      repSession,
+      repSession, ctx.db,
     );
 
-    const dashToday = await getManagementDashboard(companyId, "today");
+    const dashToday = await getManagementDashboard(companyId, ctx.db, "today");
     expect(dashToday.activity.contacts).toBe(2);
     expect(dashToday.activity.visits).toBe(1);
     expect(dashToday.activity.phoneCalls).toBe(1);
@@ -136,15 +136,15 @@ describe("Sprint 008 — Management Dashboard Integration Suite", () => {
     // Record won transition action today
     await insertAction(
       { marketId: mWon, type: "visit", contactType: "visit", result: "success", salesStage: "gewonnen", salesValue: 750 },
-      repSession,
+      repSession, ctx.db,
     );
     // Record lost transition action today
     await insertAction(
       { marketId: mLost, type: "visit", contactType: "phone", result: "declined", salesStage: "verloren" },
-      repSession,
+      repSession, ctx.db,
     );
 
-    const dash = await getManagementDashboard(companyId, "today");
+    const dash = await getManagementDashboard(companyId, ctx.db, "today");
     expect(dash.activity.wins).toBe(1);
     expect(dash.activity.losses).toBe(1);
     expect(dash.wonSalesValue).toBe(750);
@@ -157,7 +157,7 @@ describe("Sprint 008 — Management Dashboard Integration Suite", () => {
     const repSession = makeSessionUser({ id: repId, companyId });
 
     // 0 terminal outcomes initially
-    const emptyDash = await getManagementDashboard(companyId, "week");
+    const emptyDash = await getManagementDashboard(companyId, ctx.db, "week");
     expect(emptyDash.activity.conversionRate).toBeNull();
 
     // Add 3 won and 1 lost -> 3 / 4 = 75%
@@ -165,16 +165,16 @@ describe("Sprint 008 — Management Dashboard Integration Suite", () => {
       const m = await makeMarket(ctx, { companyId, name: `Won ${i}` });
       await insertAction(
         { marketId: m, type: "visit", contactType: "visit", result: "success", salesStage: "gewonnen" },
-        repSession,
+        repSession, ctx.db,
       );
     }
     const mLost = await makeMarket(ctx, { companyId, name: "Lost 1" });
     await insertAction(
       { marketId: mLost, type: "visit", contactType: "phone", result: "declined", salesStage: "verloren" },
-      repSession,
+      repSession, ctx.db,
     );
 
-    const dash = await getManagementDashboard(companyId, "week");
+    const dash = await getManagementDashboard(companyId, ctx.db, "week");
     expect(dash.activity.wins).toBe(3);
     expect(dash.activity.losses).toBe(1);
     expect(dash.activity.conversionRate).toBe(75);
@@ -183,7 +183,7 @@ describe("Sprint 008 — Management Dashboard Integration Suite", () => {
   // 10. Pipeline contains all six stages
   it("ensures pipeline snapshot contains all six canonical stages", async () => {
     const companyId = await makeCompany(ctx);
-    const dash = await getManagementDashboard(companyId, "week");
+    const dash = await getManagementDashboard(companyId, ctx.db, "week");
 
     expect(dash.pipeline).toEqual({
       neu: 0,
@@ -215,15 +215,15 @@ describe("Sprint 008 — Management Dashboard Integration Suite", () => {
     // Activity: Anna has 2 visits (1 won), Bob has 1 call
     await insertAction(
       { marketId: mA1, type: "visit", contactType: "visit", result: "success" },
-      sessionA,
+      sessionA, ctx.db,
     );
     await insertAction(
       { marketId: mA2, type: "visit", contactType: "visit", result: "success", salesStage: "gewonnen", salesValue: 500 },
-      sessionA,
+      sessionA, ctx.db,
     );
     await insertAction(
       { marketId: mB1, type: "visit", contactType: "phone", result: "success" },
-      sessionB,
+      sessionB, ctx.db,
     );
 
     // Overdue follow-up for Anna
@@ -234,7 +234,7 @@ describe("Sprint 008 — Management Dashboard Integration Suite", () => {
       [mA1, userA, pastDate],
     );
 
-    const dash = await getManagementDashboard(companyId, "week");
+    const dash = await getManagementDashboard(companyId, ctx.db, "week");
 
     // Inactive user excluded
     const employeeNames = dash.employees.map((e) => e.name);
@@ -291,7 +291,7 @@ describe("Sprint 008 — Management Dashboard Integration Suite", () => {
       [mB, userB, fiveDaysAgo],
     );
 
-    const dashA = await getManagementDashboard(companyA, "week");
+    const dashA = await getManagementDashboard(companyA, ctx.db, "week");
     expect(dashA.followUps.overdue).toBe(2);
     expect(dashA.followUps.overdueItems).toHaveLength(2);
     // Oldest first
@@ -311,18 +311,18 @@ describe("Sprint 008 — Management Dashboard Integration Suite", () => {
 
     await insertAction(
       { marketId: m1, type: "visit", contactType: "visit", result: "declined", feedbackReason: "preis" },
-      repSession,
+      repSession, ctx.db
     );
     await insertAction(
       { marketId: m2, type: "visit", contactType: "visit", result: "declined", feedbackReason: "preis" },
-      repSession,
+      repSession, ctx.db
     );
     await insertAction(
       { marketId: m3, type: "visit", contactType: "phone", result: "declined", feedbackReason: "keine_zeit" },
-      repSession,
+      repSession, ctx.db
     );
 
-    const dash = await getManagementDashboard(companyId, "week");
+    const dash = await getManagementDashboard(companyId, ctx.db, "week");
     const preisItem = dash.feedbackReasons.find((r) => r.reason === "preis");
     const keineZeitItem = dash.feedbackReasons.find((r) => r.reason === "keine_zeit");
 
@@ -337,7 +337,7 @@ describe("Sprint 008 — Management Dashboard Integration Suite", () => {
     await makeMarket(ctx, { companyId, name: "SumUp Kiosk", currentSolution: "sumup" });
     await makeMarket(ctx, { companyId, name: "Zettle Café", currentSolution: "zettle" });
 
-    const dash = await getManagementDashboard(companyId, "week");
+    const dash = await getManagementDashboard(companyId, ctx.db, "week");
     expect(dash.solutionDistribution.sumup).toBe(1);
     expect(dash.solutionDistribution.zettle).toBe(1);
     expect(dash.solutionDistribution.keine).toBe(0);
@@ -350,7 +350,7 @@ describe("Sprint 008 — Management Dashboard Integration Suite", () => {
     await makeMarket(ctx, { companyId, name: "Happy Bakery", satisfaction: "zufrieden" });
     await makeMarket(ctx, { companyId, name: "Neutral Shop", satisfaction: "neutral" });
 
-    const dash = await getManagementDashboard(companyId, "week");
+    const dash = await getManagementDashboard(companyId, ctx.db, "week");
     expect(dash.satisfactionDistribution.zufrieden).toBe(1);
     expect(dash.satisfactionDistribution.neutral).toBe(1);
     expect(dash.satisfactionDistribution.unzufrieden).toBe(0);
@@ -359,7 +359,7 @@ describe("Sprint 008 — Management Dashboard Integration Suite", () => {
   // 20. Empty tenant/user activity produces safe zero/empty states
   it("produces safe zero/empty states for a brand new tenant with no activity", async () => {
     const companyId = await makeCompany(ctx);
-    const dash = await getManagementDashboard(companyId, "today");
+    const dash = await getManagementDashboard(companyId, ctx.db, "today");
 
     expect(dash.activity).toEqual({
       contacts: 0,
@@ -381,9 +381,9 @@ describe("Sprint 008 — Management Dashboard Integration Suite", () => {
   // 21. Selected period boundaries use Berlin semantics
   it("uses Berlin calendar boundaries for selected periods", async () => {
     const companyId = await makeCompany(ctx);
-    const dashToday = await getManagementDashboard(companyId, "today");
-    const dashWeek = await getManagementDashboard(companyId, "week");
-    const dashMonth = await getManagementDashboard(companyId, "month");
+    const dashToday = await getManagementDashboard(companyId, ctx.db, "today");
+    const dashWeek = await getManagementDashboard(companyId, ctx.db, "week");
+    const dashMonth = await getManagementDashboard(companyId, ctx.db, "month");
 
     expect(dashToday.period.key).toBe("today");
     expect(dashWeek.period.key).toBe("week");
@@ -404,12 +404,12 @@ describe("Sprint 008 — Management Dashboard Integration Suite", () => {
     await makeMarket(ctx, { companyId: companyA, name: "Market A2", assignedUserId: null });
 
     // Valid same-company assigned filter
-    const filteredA = await listMarkets(companyA, adminA, { assignedUserId: repA });
+    const filteredA = await listMarkets(companyA, adminA, { assignedUserId: repA }, ctx.db);
     expect(filteredA.items).toHaveLength(1);
     expect(filteredA.items[0]!.id).toBe(mA1);
 
     // Filter for user from foreign company returns no rows in company A
-    const foreignFilter = await listMarkets(companyA, adminA, { assignedUserId: repB });
+    const foreignFilter = await listMarkets(companyA, adminA, { assignedUserId: repB }, ctx.db);
     expect(foreignFilter.items).toHaveLength(0);
   });
 });
