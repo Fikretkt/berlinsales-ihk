@@ -4,7 +4,8 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
-import { db } from "@/lib/db/client";
+import { hostDbAuswahl } from "@/lib/db/dbAuswahl";
+import { HttpError } from "@/lib/http/errors";
 import { requireAdmin } from "@/lib/auth/session";
 import { ok, withErrorHandler, validationFailed } from "@/lib/http/response";
 
@@ -19,7 +20,15 @@ const querySchema = z.object({
 
 export async function GET(req: NextRequest) {
   return withErrorHandler(async () => {
-    const admin = await requireAdmin();
+    const host = req.headers.get("host");
+
+    if (!host) {
+      throw new HttpError(400, "HOST_REQUIRED", "Host fehlt");
+    }
+
+    const anfrageDb = hostDbAuswahl(host);
+
+    const admin = await requireAdmin(anfrageDb);
     const parsed = querySchema.safeParse(
       Object.fromEntries(req.nextUrl.searchParams),
     );
@@ -38,7 +47,7 @@ export async function GET(req: NextRequest) {
       ? sql`WHERE ${sql.join(conditions, sql` AND `)}`
       : sql``;
 
-    const result = await db.execute<{
+    const result = await anfrageDb.execute<{
       id: string;
       event: string;
       payload: Record<string, unknown>;
@@ -54,13 +63,13 @@ export async function GET(req: NextRequest) {
       LIMIT ${limit} OFFSET ${offset}
     `);
 
-    const totalResult = await db.execute<{ count: string }>(sql`
+    const totalResult = await anfrageDb.execute<{ count: string }>(sql`
       SELECT COUNT(*)::text AS count FROM audit_log a ${where}
     `);
     const total = parseInt(totalResult.rows[0]?.count ?? "0", 10);
 
     // Distinct events für Filter-Dropdown
-    const eventsResult = await db.execute<{ event: string }>(sql`
+    const eventsResult = await anfrageDb.execute<{ event: string }>(sql`
       SELECT DISTINCT event FROM audit_log
       WHERE company_id = ${admin.companyId}::uuid
       ORDER BY event

@@ -3,7 +3,8 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { eq, sql } from "drizzle-orm";
-import { db } from "@/lib/db/client";
+import { hostDbAuswahl } from "@/lib/db/dbAuswahl";
+import { HttpError } from "@/lib/http/errors";
 import { cooldownRule, auditLog } from "@/lib/db/schema";
 import { AUDIT_EVENTS } from "@/lib/audit/events";
 import { requireAdmin } from "@/lib/auth/session";
@@ -16,7 +17,15 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   return withErrorHandler(async () => {
-    const admin = await requireAdmin();
+    const host = req.headers.get("host");
+
+    if (!host) {
+      throw new HttpError(400, "HOST_REQUIRED", "Host fehlt");
+    }
+
+    const anfrageDb = hostDbAuswahl(host);
+
+    const admin = await requireAdmin(anfrageDb);
     const { id } = await params;
     if (!z.string().uuid().safeParse(id).success) {
       return validationFailed("Ungültige ID");
@@ -27,7 +36,7 @@ export async function PATCH(
       return validationFailed(parsed.error.issues[0]?.message ?? "Ungültiger Wert");
     }
 
-    const before = await db
+    const before = await anfrageDb
       .select({
         id: cooldownRule.id,
         actionType: cooldownRule.actionType,
@@ -46,7 +55,7 @@ export async function PATCH(
       return ok({ updated: false, message: "Keine Änderung" });
     }
 
-    await db.transaction(async (tx) => {
+    await anfrageDb.transaction(async (tx) => {
       await tx
         .update(cooldownRule)
         .set({
