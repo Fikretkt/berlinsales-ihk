@@ -16,6 +16,34 @@ export const CATEGORY_LABELS: Record<FollowUpCategory, string> = {
 };
 
 /**
+ * Addiert Kalendermonate und berücksichtigt das Monatsende.
+ */
+function addiereKalendermonate(
+  basisDatum: Date,
+  monate: number,
+): Date {
+  const datum = new Date(basisDatum);
+  const urspruenglicherTag = datum.getDate();
+
+  // Zuerst auf den ersten Tag des Monats wechseln.
+  datum.setDate(1);
+
+  // Danach den Zielmonat bestimmen.
+  datum.setMonth(datum.getMonth() + monate);
+
+  // Letzten gültigen Tag des Zielmonats ermitteln.
+  const monatsende = new Date(datum);
+  monatsende.setMonth(monatsende.getMonth() + 1, 0);
+
+  // Den ursprünglichen Tag übernehmen, falls dieser existiert.
+  datum.setDate(
+    Math.min(urspruenglicherTag, monatsende.getDate()),
+  );
+
+  return datum;
+}
+
+/**
  * Berechnet das Fälligkeitsdatum für eine gewählte Wiedervorlage-Option.
  */
 export function calculateFollowUpDueAt(
@@ -34,15 +62,11 @@ export function calculateFollowUpDueAt(
   }
 
   if (type === "1m") {
-    const d = new Date(baseDate);
-    d.setMonth(d.getMonth() + 1);
-    return d;
+    return addiereKalendermonate(baseDate, 1);
   }
 
   if (type === "3m") {
-    const d = new Date(baseDate);
-    d.setMonth(d.getMonth() + 3);
-    return d;
+    return addiereKalendermonate(baseDate, 3);
   }
 
   if (type === "custom") {
@@ -51,6 +75,7 @@ export function calculateFollowUpDueAt(
       if (isNaN(customDate.getTime())) return null;
       return customDate;
     }
+
     // Parse "YYYY-MM-DD" oder ISO-String
     const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(customDate.trim());
     if (dateOnlyMatch) {
@@ -60,6 +85,7 @@ export function calculateFollowUpDueAt(
       const parsed = new Date(Date.UTC(year, month, day, 9, 0, 0));
       return isNaN(parsed.getTime()) ? null : parsed;
     }
+
     const parsed = new Date(customDate);
     return isNaN(parsed.getTime()) ? null : parsed;
   }
@@ -97,7 +123,7 @@ export function categorizeFollowUp(
   }
 
   // Diese Woche (bis Sonntag 23:59)
-  const dayOfWeek = (now.getDay() + 6) % 7; // Montag = 0, Sonntag = 6
+  const dayOfWeek = (now.getDay() + 6) % 7;
   const endOfWeek = new Date(startToday);
   endOfWeek.setDate(endOfWeek.getDate() + (6 - dayOfWeek));
   endOfWeek.setHours(23, 59, 59, 999);

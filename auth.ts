@@ -1,8 +1,4 @@
-// Auth.js v5 — Node-Runtime-Teil mit Credentials-Provider.
-// Login-Validation gegen die "user"-Tabelle, bcryptjs.
-//
-// Sessions sind JWT-basiert (kein DB-Session-Store, einfacher und schneller).
-// Bei Logout invalidieren wir das Cookie über signOut().
+// Auth.js v5 mit Credentials Provider und JWT-Sessions.
 
 import NextAuth, { type User as AuthUser } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
@@ -11,7 +7,12 @@ import { eq } from "drizzle-orm";
 import { user as userTable } from "@/lib/db/schema";
 import { verifyPassword } from "@/lib/auth/password";
 import { authConfig } from "@/auth.config";
-import { hostBereich, hostDbAuswahl } from "@/lib/db/dbAuswahl";
+import {
+  hostBereich,
+  dbAuswahl,
+  type DbBereich,
+} from "@/lib/db/dbAuswahl";
+import { HttpError } from "@/lib/http/errors";
 
 const credentialsSchema = z.object({
   email: z.string().email().toLowerCase(),
@@ -26,16 +27,33 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         email: {},
         password: {},
       },
+
       async authorize(credentials, request): Promise<AuthUser | null> {
         const parsed = credentialsSchema.safeParse(credentials);
+
         if (!parsed.success) return null;
+
         const { email, password } = parsed.data;
-        
         const host = request.headers.get("host");
+
         if (!host) return null;
-        const bereich = hostBereich(host);
-        const requestDb = hostDbAuswahl(host);
-        const rows = await requestDb
+
+        let bereich: DbBereich;
+
+        try {
+          bereich = hostBereich(host);
+        } catch (error) {
+          if (error instanceof HttpError && error.status === 400) {
+            return null;
+          }
+
+          throw error;
+        }
+
+        // Datenbank anhand des Vertriebsbereichs auswählen.
+        const anfrageDb = dbAuswahl(bereich);
+
+        const rows = await anfrageDb
           .select({
             id: userTable.id,
             email: userTable.email,
@@ -50,12 +68,19 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           .limit(1);
 
         const u = rows[0];
-        if (!u || !u.passwordHash || !u.active) return null;
-        const ok = await verifyPassword(password, u.passwordHash);
-        if (!ok) return null;
 
-        // last_login_at aktualisieren (best-effort, kein Fail bei DB-Fehler)
-        await requestDb.update(userTable)
+        if (!u || !u.passwordHash || !u.active) return null;
+
+        const passwortGueltig = await verifyPassword(
+          password,
+          u.passwordHash,
+        );
+
+        if (!passwortGueltig) return null;
+
+        // Zeitpunkt der letzten Anmeldung aktualisieren.
+        await anfrageDb
+          .update(userTable)
           .set({ lastLoginAt: new Date() })
           .where(eq(userTable.id, u.id))
           .catch(() => {});
@@ -67,7 +92,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           role: u.role,
           companyId: u.companyId,
           bereich,
-        } as AuthUser & {bereich: "internal" | "external"};
+        } as AuthUser & { bereich: DbBereich };
       },
     }),
   ],
