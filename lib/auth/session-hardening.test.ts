@@ -1,8 +1,9 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 
 const mockAuth = vi.fn();
 const mockHeaders = vi.fn();
 const mockSelect = vi.fn();
+const mockExternalSelect = vi.fn();
 
 vi.mock("@/auth", () => ({
   auth: () => mockAuth(),
@@ -12,39 +13,36 @@ vi.mock("next/headers", () => ({
   headers: () => mockHeaders(),
 }));
 
-vi.mock("@/lib/db/dbAuswahl", () => ({
-  hostBereich: (host: string) => {
-    if (host === "internal.localhost") {
-      return "internal";
-    }
-
-    if (host === "external.localhost") {
-      return "external";
-    }
-
-    throw new Error(`Unbekannter Host: ${host}`);
-  },
-}));
-
 vi.mock("@/lib/db/client", () => ({
-  db: {
+  ersteDb: {
     select: () => mockSelect(),
+  },
+  zweiteDb: {
+    select: () => mockExternalSelect(),
   },
 }));
 
 // Import after mocks
 import { getSessionUser, requireUser, requireAdmin } from "./session";
 import { HttpError } from "@/lib/http/errors";
+import { ersteDb, zweiteDb } from "@/lib/db/client";
 
 describe("getSessionUser & Session Hardening", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv("APP_INTERNAL_HOST", "internal.localhost");
+    vi.stubEnv("APP_EXTERNAL_HOST", "external.localhost");
 
     mockHeaders.mockResolvedValue(
       new Headers({
         host: "internal.localhost",
       }),
     );
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
   });
 
   const validUserId = "11111111-1111-4111-8111-111111111111";
@@ -80,6 +78,7 @@ describe("getSessionUser & Session Hardening", () => {
 
     expect(user).toBeNull();
     expect(mockSelect).not.toHaveBeenCalled();
+    expect(mockExternalSelect).not.toHaveBeenCalled();
     expect(warnSpy).toHaveBeenCalledWith(
       expect.stringContaining("SESSION_INVALID_USER_ID"),
     );
@@ -235,6 +234,72 @@ describe("getSessionUser & Session Hardening", () => {
       companyId: validCompanyId,
       bereich: "internal",
     });
+    expect(mockSelect).toHaveBeenCalledTimes(1);
+    expect(mockExternalSelect).not.toHaveBeenCalled();
+    expect(await getSessionUser(ersteDb)).toEqual(user);
+  });
+
+  it("wählt ohne DB-Parameter die externe Datenbank aus", async () => {
+    mockHeaders.mockResolvedValue(new Headers({ host: "external.localhost" }));
+    mockAuth.mockResolvedValue({
+      user: { id: validUserId, bereich: "external" },
+    });
+
+    const mockLimit = vi.fn().mockResolvedValue([
+      {
+        id: validUserId,
+        email: "external@example.com",
+        name: "Externer Benutzer",
+        role: "field_user",
+        companyId: validCompanyId,
+        active: true,
+        companyIdRef: validCompanyId,
+      },
+    ]);
+    const mockWhere = vi.fn().mockReturnValue({ limit: mockLimit });
+    const mockLeftJoin = vi.fn().mockReturnValue({ where: mockWhere });
+    const mockFrom = vi.fn().mockReturnValue({ leftJoin: mockLeftJoin });
+    mockExternalSelect.mockReturnValue({ from: mockFrom });
+
+    expect(await getSessionUser()).toMatchObject({
+      id: validUserId,
+      email: "external@example.com",
+      bereich: "external",
+    });
+    expect(mockExternalSelect).toHaveBeenCalledTimes(1);
+    expect(mockSelect).not.toHaveBeenCalled();
+  });
+
+  it("lehnt die externe Datenbank am internen Host ab", async () => {
+    mockAuth.mockResolvedValue({
+      user: { id: validUserId, bereich: "internal" },
+    });
+
+    expect(await getSessionUser(zweiteDb)).toBeNull();
+    expect(mockSelect).not.toHaveBeenCalled();
+    expect(mockExternalSelect).not.toHaveBeenCalled();
+  });
+
+  it("lehnt die interne Datenbank am externen Host ab", async () => {
+    mockHeaders.mockResolvedValue(new Headers({ host: "external.localhost" }));
+    mockAuth.mockResolvedValue({
+      user: { id: validUserId, bereich: "external" },
+    });
+
+    expect(await getSessionUser(ersteDb)).toBeNull();
+    expect(mockSelect).not.toHaveBeenCalled();
+    expect(mockExternalSelect).not.toHaveBeenCalled();
+  });
+
+  it("lehnt einen unbekannten Host vor dem Datenbankzugriff ab", async () => {
+    mockHeaders.mockResolvedValue(new Headers({ host: "unknown.localhost" }));
+
+    await expect(getSessionUser()).rejects.toMatchObject({
+      status: 400,
+      code: "UNKNOWN_HOST",
+    });
+    expect(mockSelect).not.toHaveBeenCalled();
+    expect(mockExternalSelect).not.toHaveBeenCalled();
   });
 
   it("interne Session darf nicht externe Host benutzen", async () => {
@@ -259,6 +324,7 @@ describe("getSessionUser & Session Hardening", () => {
 
     // Bei falsche Bereich soll keine DB Anfrage gemacht werden
     expect(mockSelect).not.toHaveBeenCalled();
+    expect(mockExternalSelect).not.toHaveBeenCalled();
 
     expect(warnSpy).toHaveBeenCalledWith(
       expect.stringContaining("SESSION_BEREICH_MISMATCH"),
@@ -283,6 +349,7 @@ describe("getSessionUser & Session Hardening", () => {
 
     // Bei falsche Bereich soll keine DB Anfrage gemacht werden
     expect(mockSelect).not.toHaveBeenCalled();
+    expect(mockExternalSelect).not.toHaveBeenCalled();
 
     expect(warnSpy).toHaveBeenCalledWith(
       expect.stringContaining("SESSION_BEREICH_MISMATCH"),

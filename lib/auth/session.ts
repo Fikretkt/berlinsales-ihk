@@ -1,11 +1,11 @@
 import { auth } from "@/auth";
 import { headers } from "next/headers";
 import { eq } from "drizzle-orm";
-import { db } from "@/lib/db/client";
+import type { DbClient } from "@/lib/db/client";
 import { company as companyTable, user as userTable } from "@/lib/db/schema";
 import { HttpError, type SessionUser } from "@/lib/http/errors";
 import { assertDevImpersonationAllowed } from "@/lib/auth/dev-impersonation";
-import { hostBereich } from "@/lib/db/dbAuswahl";
+import { hostBereich, dbAuswahl, type DbBereich } from "@/lib/db/dbAuswahl";
 
 export { HttpError };
 export type { SessionUser };
@@ -14,7 +14,7 @@ const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export async function getSessionUser(
-  requestDb: typeof db = db,
+  requestDb?: DbClient,
 ): Promise<SessionUser | null> {
   const currentHeaders = await headers();
 
@@ -26,9 +26,17 @@ export async function getSessionUser(
   }
 
   const requestBereich = hostBereich(host);
+  const anfrageDb = dbAuswahl(requestBereich);
+
+  // Eine übergebene Datenbank muss zum aktuellen Host gehören.
+  if (requestDb !== undefined && requestDb !== anfrageDb) {
+    console.warn("[auth] Session rejected: SESSION_DB_MISMATCH");
+    return null;
+  }
+
   if (devEmail) {
     assertDevImpersonationAllowed(devEmail);
-    const rows = await requestDb
+    const rows = await anfrageDb
       .select({
         id: userTable.id,
         email: userTable.email,
@@ -65,30 +73,24 @@ export async function getSessionUser(
     };
   }
 
-    const session = await auth();
-    if (!session?.user?.id) {
-      return null;
-    }
+  const session = await auth();
+  if (!session?.user?.id) {
+    return null;
+  }
 
-    const sessionBereich = (
-      session.user as { bereich?: "internal" | "external" }
-    ).bereich;
+  const sessionBereich = (session.user as { bereich?: DbBereich }).bereich;
 
-    if (!sessionBereich) {
-      return null;
-    }
-    
-    if (requestBereich !== sessionBereich) {
+  if (requestBereich !== sessionBereich) {
     console.warn("[auth] Session rejected: SESSION_BEREICH_MISMATCH");
-      return null;
-    }
+    return null;
+  }
 
   if (!UUID_REGEX.test(session.user.id)) {
     console.warn("[auth] Session rejected: SESSION_INVALID_USER_ID");
     return null;
   }
 
-  const rows = await requestDb
+  const rows = await anfrageDb
     .select({
       id: userTable.id,
       email: userTable.email,
@@ -127,13 +129,13 @@ export async function getSessionUser(
   };
 }
 
-export async function requireUser(requestDb: typeof db = db): Promise<SessionUser> {
+export async function requireUser(requestDb?: DbClient): Promise<SessionUser> {
   const u = await getSessionUser(requestDb);
   if (!u) throw new HttpError(401, "NOT_AUTHENTICATED", "Nicht eingeloggt");
   return u;
 }
 
-export async function requireAdmin(requestDb: typeof db = db): Promise<SessionUser> {
+export async function requireAdmin(requestDb?: DbClient): Promise<SessionUser> {
   const u = await requireUser(requestDb);
   if (u.role !== "admin") {
     throw new HttpError(403, "FIELD_USER_NOT_ALLOWED", "Diese Aktion ist Admins vorbehalten");
