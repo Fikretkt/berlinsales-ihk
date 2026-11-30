@@ -2,7 +2,7 @@
 
 import { parse } from "csv-parse/sync";
 import { sql } from "drizzle-orm";
-import { db } from "@/lib/db/client";
+import type { DbClient } from "@/lib/db/client";
 import { chain as chainTable, market as marketTable, auditLog } from "@/lib/db/schema";
 import { AUDIT_EVENTS } from "@/lib/audit/events";
 import type { SessionUser } from "@/lib/http/errors";
@@ -133,6 +133,7 @@ export async function importMarketsFromCsv(
   csvText: string,
   mode: ImportMode,
   user: SessionUser,
+  anfrageDb: DbClient,
   importType?: CsvImportType,
 ): Promise<ImportResult> {
   let headers: string[] = [];
@@ -189,7 +190,7 @@ export async function importMarketsFromCsv(
   }
 
   const chains = format === "itmart"
-    ? await db.select({ id: chainTable.id, name: chainTable.name }).from(chainTable)
+    ? await anfrageDb.select({ id: chainTable.id, name: chainTable.name }).from(chainTable)
     : [];
   const chainByName = new Map(chains.map((chain) => [chain.name.toLowerCase(), chain.id]));
 
@@ -236,7 +237,7 @@ export async function importMarketsFromCsv(
       }
 
       try {
-        await db.insert(marketTable).values({
+        await anfrageDb.insert(marketTable).values({
           companyId: user.companyId,
           name,
           streetFull: "",
@@ -294,7 +295,7 @@ export async function importMarketsFromCsv(
       try {
         if (mode === "insert-only") {
           try {
-            await db.insert(marketTable).values({
+            await anfrageDb.insert(marketTable).values({
               companyId: user.companyId, chainId, name: row.name!, gln: row.gln!,
               streetFull: row.street_full!, postalCode: row.postal_code!, city: row.city!,
               district: row.district || null, lat: lat.toFixed(7), lng: lng.toFixed(7),
@@ -307,14 +308,14 @@ export async function importMarketsFromCsv(
             else throw error;
           }
         } else {
-          const existing = await db.execute<{ id: string }>(sql`
+          const existing = await anfrageDb.execute<{ id: string }>(sql`
             SELECT id FROM market
             WHERE company_id = ${user.companyId}::uuid AND gln = ${row.gln!}
               AND active = TRUE AND merged_into_id IS NULL
             LIMIT 1
           `);
           if (existing.rows.length > 0) {
-            await db.update(marketTable).set({
+            await anfrageDb.update(marketTable).set({
               chainId, name: row.name!, streetFull: row.street_full!,
               postalCode: row.postal_code!, city: row.city!, district: row.district || null,
               lat: lat.toFixed(7), lng: lng.toFixed(7),
@@ -322,7 +323,7 @@ export async function importMarketsFromCsv(
             }).where(sql`${marketTable.id} = ${existing.rows[0]!.id}::uuid AND ${marketTable.companyId} = ${user.companyId}::uuid`);
             result.updated++;
           } else {
-            await db.insert(marketTable).values({
+            await anfrageDb.insert(marketTable).values({
               companyId: user.companyId, chainId, name: row.name!, gln: row.gln!,
               streetFull: row.street_full!, postalCode: row.postal_code!, city: row.city!,
               district: row.district || null, lat: lat.toFixed(7), lng: lng.toFixed(7),
@@ -363,7 +364,7 @@ export async function importMarketsFromCsv(
     }
 
     try {
-      const existing = await db.execute<{ id: string }>(sql`
+      const existing = await anfrageDb.execute<{ id: string }>(sql`
         SELECT id FROM market
         WHERE company_id = ${user.companyId}::uuid AND external_id = ${externalId}
           AND merged_into_id IS NULL
@@ -374,7 +375,7 @@ export async function importMarketsFromCsv(
           result.skippedDuplicates++;
           continue;
         }
-        await db.update(marketTable).set({
+        await anfrageDb.update(marketTable).set({
           name: row.isim, streetFull: row.adres, district: row.mahalle || null,
           lat: lat.toFixed(7), lng: lng.toFixed(7), contactPhone: row.telefon || null,
           active: row.durum === "OPERATIONAL",
@@ -383,7 +384,7 @@ export async function importMarketsFromCsv(
         continue;
       }
 
-      await db.insert(marketTable).values({
+      await anfrageDb.insert(marketTable).values({
         companyId: user.companyId, chainId: null, name: row.isim, gln: null,
         streetFull: row.adres, postalCode: null, city: null, district: row.mahalle || null,
         lat: lat.toFixed(7), lng: lng.toFixed(7), contactPhone: row.telefon || null,
@@ -397,7 +398,7 @@ export async function importMarketsFromCsv(
     }
   }
 
-  await db.insert(auditLog).values({
+  await anfrageDb.insert(auditLog).values({
     companyId: user.companyId,
     userId: user.id,
     event: AUDIT_EVENTS.MARKETS_CSV_IMPORTED,

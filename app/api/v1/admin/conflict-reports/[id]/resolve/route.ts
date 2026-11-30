@@ -3,7 +3,8 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
-import { db } from "@/lib/db/client";
+import { hostDbAuswahl } from "@/lib/db/dbAuswahl";
+import { HttpError } from "@/lib/http/errors";
 import { action, auditLog, market } from "@/lib/db/schema";
 import { AUDIT_EVENTS } from "@/lib/audit/events";
 import { requireAdmin } from "@/lib/auth/session";
@@ -19,7 +20,15 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   return withErrorHandler(async () => {
-    const admin = await requireAdmin();
+    const host = req.headers.get("host");
+
+    if (!host) {
+      throw new HttpError(400, "HOST_REQUIRED", "Host fehlt");
+    }
+
+    const anfrageDb = hostDbAuswahl(host);
+
+    const admin = await requireAdmin(anfrageDb);
     const { id } = await params;
     if (!z.string().uuid().safeParse(id).success) {
       return validationFailed("Ungültige Report-ID");
@@ -30,7 +39,7 @@ export async function POST(
       return validationFailed(parsed.error.issues[0]?.message ?? "Eingabe ungültig");
     }
 
-    const report = await db
+    const report = await anfrageDb
       .select({ id: auditLog.id })
       .from(auditLog)
       .where(and(
@@ -43,7 +52,7 @@ export async function POST(
       return validationFailed("Report nicht gefunden");
     }
     if (parsed.data.linked_action_id) {
-      const linkedAction = await db
+      const linkedAction = await anfrageDb
         .select({ id: action.id })
         .from(action)
         .innerJoin(market, eq(market.id, action.marketId))
@@ -57,7 +66,7 @@ export async function POST(
       }
     }
 
-    await db.insert(auditLog).values({
+    await anfrageDb.insert(auditLog).values({
       companyId: admin.companyId,
       userId: admin.id,
       event: AUDIT_EVENTS.OFFLINE_CONFLICT_RESOLVED,

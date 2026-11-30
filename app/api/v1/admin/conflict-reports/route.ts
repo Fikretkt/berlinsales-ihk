@@ -3,7 +3,8 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
-import { db } from "@/lib/db/client";
+import { hostDbAuswahl } from "@/lib/db/dbAuswahl";
+import { HttpError } from "@/lib/http/errors";
 import { requireAdmin } from "@/lib/auth/session";
 import { ok, withErrorHandler } from "@/lib/http/response";
 
@@ -14,7 +15,15 @@ const schema = z.object({
 
 export async function GET(req: NextRequest) {
   return withErrorHandler(async () => {
-    const admin = await requireAdmin();
+    const host = req.headers.get("host");
+
+    if (!host) {
+      throw new HttpError(400, "HOST_REQUIRED", "Host fehlt");
+    }
+
+    const anfrageDb = hostDbAuswahl(host);
+
+    const admin = await requireAdmin(anfrageDb);
     const parsed = schema.safeParse(
       Object.fromEntries(req.nextUrl.searchParams),
     );
@@ -36,7 +45,7 @@ export async function GET(req: NextRequest) {
           )`
         : sql``;
 
-    const result = await db.execute<{
+    const result = await anfrageDb.execute<{
       report_id: string;
       created_at: string;
       market_id: string;

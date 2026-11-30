@@ -35,11 +35,12 @@ describe("Sales Pipeline CSV import", () => {
       SALES_PIPELINE_CSV,
       "insert-only",
       session(adminId, companyId),
+      ctx.db,
       "sales-pipeline",
     );
 
     expect(result).toMatchObject({ totalRows: 1, imported: 1, errors: [] });
-    const list = await listMarkets(companyId, adminId, {});
+    const list = await listMarkets(companyId, adminId, {}, ctx.db);
     expect(list.items).toHaveLength(1);
 
     const detail = await getMarketDetail(companyId, list.items[0]!.id, ctx.db);
@@ -72,11 +73,12 @@ describe("Sales Pipeline CSV import", () => {
       SALES_PIPELINE_CSV,
       "insert-only",
       session(adminA, companyA),
+      ctx.db,
       "sales-pipeline",
     );
 
-    const listA = await listMarkets(companyA, adminA, {});
-    const listB = await listMarkets(companyB, adminB, {});
+    const listA = await listMarkets(companyA, adminA, {}, ctx.db);
+    const listB = await listMarkets(companyB, adminB, {}, ctx.db);
     const mapA = await listMarketMapMarkers(companyA, adminA, {}, ctx.db);
 
     expect(listA.items).toHaveLength(1);
