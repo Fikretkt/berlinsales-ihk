@@ -3,11 +3,21 @@
 import { NextRequest } from "next/server";
 import { importMarketsFromCsv, type CsvImportType, type ImportMode } from "@/lib/csv/import";
 import { requireAdmin } from "@/lib/auth/session";
+import { hostDbAuswahl } from "@/lib/db/dbAuswahl";
+import { HttpError } from "@/lib/http/errors";
 import { ok, withErrorHandler, validationFailed } from "@/lib/http/response";
 
 export async function POST(req: NextRequest) {
   return withErrorHandler(async () => {
-    const user = await requireAdmin();
+    const host = req.headers.get("host");
+
+    if (!host) {
+      throw new HttpError(400, "HOST_REQUIRED", "Host fehlt");
+    }
+
+    const anfrageDb = hostDbAuswahl(host);
+
+    const user = await requireAdmin(anfrageDb);
     const form = await req.formData();
     const file = form.get("file");
     const mode = (form.get("mode") as ImportMode) || "insert-only";
@@ -25,7 +35,13 @@ export async function POST(req: NextRequest) {
       return validationFailed("Sales Pipeline CSV wird nur als neue Datensätze importiert", "mode");
     }
     const text = await file.text();
-    const result = await importMarketsFromCsv(text, mode, user, importType ?? undefined);
+    const result = await importMarketsFromCsv(
+      text,
+      mode,
+      user,
+      anfrageDb,
+      importType ?? undefined,
+    );
     return ok({
       import_type: importType ?? null,
       mode: result.mode,
