@@ -127,6 +127,3 @@ export const zweiteDb = new Proxy({} as DbClient, {
     return value;
   },
 });
-
-export const pool = erstePool;
-export const db = ersteDb;

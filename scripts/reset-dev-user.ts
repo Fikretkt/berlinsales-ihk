@@ -4,15 +4,26 @@ import pg from "pg";
 import { requireDevAdminPassword } from "../lib/env/non-production";
 
 config({ path: ".env" });
-config({ path: ".env.local", override: false });
+config({ path: ".env.local", override: true });
 
 const { Pool } = pg;
 const email = "admin@itmart.local";
 
 async function main() {
   const password = requireDevAdminPassword();
-  if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required");
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const targetName = process.argv[2];
+  let url: string | undefined;
+  if (targetName === "erste") {
+    url = process.env.DATABASE_URL_ERSTE;
+  } else if (targetName === "zweite") {
+    url = process.env.DATABASE_URL_ZWEITE;
+  }
+  if (!url) {
+    throw new Error(
+      "Bitte 'erste' oder 'zweite' als Ziel-Datenbank angeben (und passende DATABASE_URL_ERSTE / DATABASE_URL_ZWEITE setzen).",
+    );
+  }
+  const pool = new Pool({ connectionString: url });
   try {
     const hash = await bcrypt.hash(password, 12);
     await pool.query("BEGIN");

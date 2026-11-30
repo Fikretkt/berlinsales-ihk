@@ -3,8 +3,8 @@
 // danach die handgeschriebenen Raw-SQL-Migrations (0001_*, ...).
 //
 // Verwendung:
-//   pnpm db:generate         -> generiert 0000_*.sql aus schema.ts
-//   pnpm db:migrate          -> spielt alle .sql in lib/db/migrations ein
+//   pnpm db:generate                  -> generiert 0000_*.sql aus schema.ts
+//   pnpm db:migrate <erste|zweite>    -> spielt alle .sql in lib/db/migrations ein
 
 import { config } from "dotenv";
 config({ path: ".env" });

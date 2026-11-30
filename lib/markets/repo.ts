@@ -2,7 +2,7 @@
 // Cursor-Pagination via base64-encoded (created_at, id).
 
 import { sql } from "drizzle-orm";
-import { db, type DbClient } from "@/lib/db/client";
+import type { DbClient } from "@/lib/db/client";
 import type { SalesStage, CurrentSolution, CustomerSatisfaction } from "@/lib/db/schema";
 
 export interface MarketListItem {
@@ -190,7 +190,7 @@ export async function listMarketMapMarkers(
   companyId: string,
   userId: string,
   filters: MarketListFilters = {},
-  requestDb: DbClient = db,
+  requestDb: DbClient,
 ): Promise<MarketMapMarker[]> {
   const whereClause = sql.join(marketConditions(companyId, userId, filters), sql` AND `);
   const result = await requestDb.execute<RawMapMarker>(sql`
@@ -237,7 +237,7 @@ export async function listMarkets(
   companyId: string,
   userId: string,
   filters: MarketListFilters,
-  requestDb: DbClient = db,
+  requestDb: DbClient,
 ): Promise<{ items: MarketListItem[]; nextCursor: string | null }> {
   const limit = Math.min(filters.limit ?? 50, 200);
   const cursor = filters.cursor ? decodeCursor(filters.cursor) : null;

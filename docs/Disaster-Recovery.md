@@ -67,7 +67,8 @@ Quellcode lokal aus Coolify-VM via SSH ziehen. Coolify hat Git-History.
 TIMESTAMP=$(date +%Y%m%d-%H%M%S)
 BACKUP_DIR=/var/backups/marktsync
 
-pg_dump $DATABASE_URL | gzip > $BACKUP_DIR/db-$TIMESTAMP.sql.gz
+pg_dump "$DATABASE_URL_ERSTE" | gzip > $BACKUP_DIR/db-erste-$TIMESTAMP.sql.gz
+pg_dump "$DATABASE_URL_ZWEITE" | gzip > $BACKUP_DIR/db-zweite-$TIMESTAMP.sql.gz
 find $BACKUP_DIR -name 'db-*.sql.gz' -mtime +14 -delete
 
 # Off-Site Stufe 1: Hetzner Storage Box in anderem RZ

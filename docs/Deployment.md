@@ -84,7 +84,14 @@ Bei INWX (oder deinem Registrar):
 ### Erforderliche Env-Vars
 
 ```bash
-DATABASE_URL=postgresql://USER:PASSWORD@HETZNER-DB-HOST:5432/marktsync?sslmode=require
+DATABASE_URL_ERSTE=postgresql://USER:PASSWORD@HETZNER-DB-HOST:5432/marktsync_erste?sslmode=require
+DATABASE_URL_ZWEITE=postgresql://USER:PASSWORD@HETZNER-DB-HOST:5432/marktsync_zweite?sslmode=require
+
+# Hosts und Basis-URLs für internen und externen Vertriebsbereich
+APP_INTERNAL_HOST=internal.marktsync.dein-domain.de
+APP_EXTERNAL_HOST=external.marktsync.dein-domain.de
+APP_INTERNAL_URL=https://internal.marktsync.dein-domain.de
+APP_EXTERNAL_URL=https://external.marktsync.dein-domain.de
 
 # Generiere mit: openssl rand -base64 32
 AUTH_SECRET=<min 32 zufällige Zeichen>
@@ -111,16 +118,19 @@ ENABLE_CRON=false  # Cron läuft als separater Worker, siehe unten
 Einmalig vom Build-Container aus oder lokal:
 
 ```bash
-# Lokal mit Production-DATABASE_URL
-DATABASE_URL='postgresql://...' pnpm db:migrate
+# Lokal mit Production-DATABASE_URL_ERSTE und DATABASE_URL_ZWEITE
+DATABASE_URL_ERSTE='postgresql://...' pnpm db:migrate erste
+DATABASE_URL_ZWEITE='postgresql://...' pnpm db:migrate zweite
 
 # Test-Admin anlegen (optional, sonst über Admin-Einladung später)
-DATABASE_URL='postgresql://...' pnpm exec tsx scripts/create-test-admin.ts
+DATABASE_URL_ERSTE='postgresql://...' pnpm exec tsx scripts/create-test-admin.ts erste
+DATABASE_URL_ZWEITE='postgresql://...' pnpm exec tsx scripts/create-test-admin.ts zweite
 ```
 
 Markt-Daten importieren (einmalig):
 ```bash
-DATABASE_URL='postgresql://...' pnpm exec tsx scripts/import-markets.ts
+DATABASE_URL_ERSTE='postgresql://...' pnpm exec tsx scripts/import-markets.ts erste
+DATABASE_URL_ZWEITE='postgresql://...' pnpm exec tsx scripts/import-markets.ts zweite
 ```
 
 ---
@@ -133,7 +143,7 @@ In Coolify:
 3. Build Command: `pnpm install --frozen-lockfile`
 4. Start Command: `pnpm jobs`
 5. Port: nichts exposen (kein HTTP)
-6. **Gleiche Environment-Vars** wie die App (vor allem DATABASE_URL)
+6. **Gleiche Environment-Vars** wie die App (vor allem `DATABASE_URL_ERSTE` und `DATABASE_URL_ZWEITE`)
 7. Deploy
 
 ---
@@ -208,7 +218,8 @@ curl -b /tmp/c.txt -N https://marktsync.dein-domain.de/api/v1/events/stream
 # Auf der App-VM:
 #!/bin/bash
 TS=$(date +%Y%m%d-%H%M%S)
-pg_dump $DATABASE_URL | gzip > /var/backups/marktsync/db-$TS.sql.gz
+pg_dump "$DATABASE_URL_ERSTE" | gzip > /var/backups/marktsync/db-erste-$TS.sql.gz
+pg_dump "$DATABASE_URL_ZWEITE" | gzip > /var/backups/marktsync/db-zweite-$TS.sql.gz
 find /var/backups/marktsync -name 'db-*.sql.gz' -mtime +14 -delete
 rsync -avz /var/backups/marktsync/ storagebox:/marktsync-backups/
 ```
@@ -225,7 +236,8 @@ Coolify hat einen GitHub-Webhook. Push auf `main` → automatisches Deployment.
 
 Bei Schema-Änderungen vorher manuell:
 ```bash
-DATABASE_URL='postgresql://...' pnpm db:migrate
+DATABASE_URL_ERSTE='postgresql://...' pnpm db:migrate erste
+DATABASE_URL_ZWEITE='postgresql://...' pnpm db:migrate zweite
 ```
 
 ---

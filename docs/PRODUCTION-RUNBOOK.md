@@ -44,15 +44,18 @@ specific non-sensitive build identifier is needed.
 3. Back up the database and validate the compressed file before continuing.
 4. Review pending SQL files. Migrations are forward-only and must finish before
    traffic cutover; a failure is non-zero and must stop deployment.
-5. Verify production has `DATABASE_URL`, `AUTH_SECRET` (or `NEXTAUTH_SECRET`),
-   and `AUTH_URL`/`NEXTAUTH_URL` (or `AUTH_TRUST_HOST=true`).
+5. Verify production has `DATABASE_URL_ERSTE`, `DATABASE_URL_ZWEITE`,
+   `AUTH_SECRET` (or `NEXTAUTH_SECRET`), `AUTH_URL`/`NEXTAUTH_URL` (or
+   `AUTH_TRUST_HOST=true`), `APP_INTERNAL_HOST`, `APP_EXTERNAL_HOST`,
+   `APP_INTERNAL_URL`, and `APP_EXTERNAL_URL`.
 
 ## Deploy
 
 ```bash
 cd /opt/itmart/app
 git pull origin main
-pnpm db:migrate
+pnpm db:migrate erste
+pnpm db:migrate zweite
 docker compose build app
 ```
 
@@ -98,17 +101,20 @@ restore process below.
 
 ```bash
 TS=$(date +%Y%m%d-%H%M%S)
-pg_dump "$DATABASE_URL" | gzip > "/var/backups/itmart/itmart-$TS.sql.gz"
-gzip -t "/var/backups/itmart/itmart-$TS.sql.gz"
+pg_dump "$DATABASE_URL_ERSTE" | gzip > "/var/backups/itmart/itmart-erste-$TS.sql.gz"
+gzip -t "/var/backups/itmart/itmart-erste-$TS.sql.gz"
+pg_dump "$DATABASE_URL_ZWEITE" | gzip > "/var/backups/itmart/itmart-zweite-$TS.sql.gz"
+gzip -t "/var/backups/itmart/itmart-zweite-$TS.sql.gz"
 ```
 
-Use the `itmart-YYYYMMDD-HHMMSS.sql.gz` convention and retain/copy backups
+Use the `itmart-<erste|zweite>-YYYYMMDD-HHMMSS.sql.gz` convention and retain/copy backups
 according to the host retention policy. A restore is destructive: stop app
 writes, restore into a confirmed target database, then repoint/restart only
 after operator approval.
 
 ```bash
-gzip -dc /path/to/itmart-YYYYMMDD-HHMMSS.sql.gz | psql "$DATABASE_URL"
+gzip -dc /path/to/itmart-erste-YYYYMMDD-HHMMSS.sql.gz | psql "$DATABASE_URL_ERSTE"
+gzip -dc /path/to/itmart-zweite-YYYYMMDD-HHMMSS.sql.gz | psql "$DATABASE_URL_ZWEITE"
 ```
 
 Prefer a restore rehearsal against a separate database first. Database restore

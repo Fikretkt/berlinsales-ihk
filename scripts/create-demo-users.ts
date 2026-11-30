@@ -1,13 +1,13 @@
 // Demo-User für die Kunden-Vorführung anlegen.
 // Idempotent: kann beliebig oft ausgeführt werden, überschreibt nur Passwort + aktiv-Status.
 //
-// Verwendung: pnpm exec tsx scripts/create-demo-users.ts
+// Verwendung: pnpm exec tsx scripts/create-demo-users.ts <erste|zweite>
 //
 // Passwort wird ausschließlich aus DEV_ADMIN_PASSWORD gelesen.
 
 import { config } from "dotenv";
-config({ path: ".env.local" });
-config();
+config({ path: ".env" });
+config({ path: ".env.local", override: true });
 
 import pg from "pg";
 import bcrypt from "bcryptjs";
@@ -30,8 +30,16 @@ const DEMO_USERS: DemoUser[] = [
 
 async function main() {
   const password = requireDevAdminPassword();
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL nicht gesetzt");
+  const targetName = process.argv[2];
+  let url: string | undefined;
+  if (targetName === "erste") {
+    url = process.env.DATABASE_URL_ERSTE;
+  } else if (targetName === "zweite") {
+    url = process.env.DATABASE_URL_ZWEITE;
+  }
+  if (!url) {
+    throw new Error("Bitte 'erste' oder 'zweite' als Datenbank eingeben.");
+  }
   const pool = new Pool({ connectionString: url });
 
   await pool.query("BEGIN");
