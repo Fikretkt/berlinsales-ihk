@@ -16,6 +16,8 @@ jobs:
       DATABASE_URL_ZWEITE: postgresql://test:test@127.0.0.1:5432/test_zweite
       APP_INTERNAL_HOST: internal.localhost
       APP_EXTERNAL_HOST: external.localhost
+      APP_INTERNAL_URL: http://internal.localhost
+      APP_EXTERNAL_URL: http://external.localhost
 
     steps:
       - name: Checkout

@@ -7,7 +7,10 @@ No serverless-specific runtime is required.
 
 Copy .env.example and set production-safe values for:
 
-- DATABASE_URL — PostgreSQL connection string
+- DATABASE_URL_ERSTE — PostgreSQL connection string for internal database
+- DATABASE_URL_ZWEITE — PostgreSQL connection string for external database
+- APP_INTERNAL_HOST and APP_EXTERNAL_HOST — hostnames for internal and external sales domains
+- APP_INTERNAL_URL and APP_EXTERNAL_URL — base URLs for internal and external sales domains
 - AUTH_SECRET — long random secret
 - AUTH_URL — public staging URL
 - AUTH_TRUST_HOST=true
@@ -21,7 +24,7 @@ instances against the same database.
 
 1. Install dependencies with pnpm install --frozen-lockfile.
 2. Set the staging environment variables.
-3. Apply database migrations with pnpm db:migrate.
+3. Apply database migrations with pnpm db:migrate erste and pnpm db:migrate zweite.
 4. Build the application with pnpm build.
 5. Start the persistent web process with pnpm start.
 6. Check liveness at GET /api/health.
@@ -31,6 +34,6 @@ The application itself requires PostgreSQL for authenticated business requests.
 
 ## CI
 
-CI keeps the production build command. Its syntactically valid DATABASE_URL
-is only configuration for build-time module loading; builds must not be pointed
-at a production or staging database.
+CI keeps the production build command. Its syntactically valid DATABASE_URL_ERSTE
+and DATABASE_URL_ZWEITE are only configuration for build-time module loading; builds
+must not be pointed at a production or staging database.

@@ -236,7 +236,7 @@ describe("Sprint 006 — Customer Assignment & Commercial Intelligence", () => {
     });
 
     // 1. Check List for Alice
-    const aliceList = await listMarkets(companyId, repAliceId, { assignedToMe: true });
+    const aliceList = await listMarkets(companyId, repAliceId, { assignedToMe: true }, ctx.db);
     const aliceListIds = aliceList.items.map((m) => m.id).sort();
 
     // 2. Check Map for Alice
@@ -249,7 +249,7 @@ describe("Sprint 006 — Customer Assignment & Commercial Intelligence", () => {
     expect(aliceListIds).toEqual(aliceMapIds);
 
     // Bob cannot see Alice's or unassigned markets when assignedToMe=true
-    const bobList = await listMarkets(companyId, repBobId, { assignedToMe: true });
+    const bobList = await listMarkets(companyId, repBobId, { assignedToMe: true }, ctx.db);
     const bobMap = await listMarketMapMarkers(companyId, repBobId, { assignedToMe: true }, ctx.db);
     expect(bobList.items.map((m) => m.id)).toEqual([mBob]);
     expect(bobMap.map((m) => m.id)).toEqual([mBob]);
@@ -345,7 +345,7 @@ describe("Sprint 006 — Customer Assignment & Commercial Intelligence", () => {
     });
 
     // User B querying with assignedToMe=true in Company B gets 0 items
-    const bList = await listMarkets(companyB, userB, { assignedToMe: true });
+    const bList = await listMarkets(companyB, userB, { assignedToMe: true }, ctx.db);
     expect(bList.items).toHaveLength(0);
 
     const bMap = await listMarketMapMarkers(companyB, userB, { assignedToMe: true }, ctx.db);

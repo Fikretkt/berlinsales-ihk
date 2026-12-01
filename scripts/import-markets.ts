@@ -2,14 +2,14 @@
 // geocodet via Nominatim, schreibt per Upsert in die DB.
 //
 // Verwendung:
-//   pnpm exec tsx scripts/import-markets.ts [--dry-run] [--no-geocode] [--limit N]
+//   pnpm exec tsx scripts/import-markets.ts <erste|zweite> [--dry-run] [--no-geocode] [--limit=N]
 //
 // Idempotent: kann mehrfach laufen — bestehende Märkte werden über GLN gematcht
 // und aktualisiert. Geocodete Koordinaten bleiben erhalten, wenn schon vorhanden.
 
 import { config } from "dotenv";
-config({ path: ".env.local" });
-config(); // fallback .env
+config({ path: ".env" });
+config({ path: ".env.local", override: true });
 import { readFileSync, writeFileSync } from "node:fs";
 import * as XLSX from "xlsx";
 import pg from "pg";
@@ -245,8 +245,19 @@ async function main() {
     return;
   }
 
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL ist nicht gesetzt");
+  const targetArgs = process.argv
+    .slice(2)
+    .filter((a) => a === "erste" || a === "zweite");
+  const targetName = targetArgs.length === 1 ? targetArgs[0] : undefined;
+  let url: string | undefined;
+  if (targetName === "erste") {
+    url = process.env.DATABASE_URL_ERSTE;
+  } else if (targetName === "zweite") {
+    url = process.env.DATABASE_URL_ZWEITE;
+  }
+  if (!url) {
+    throw new Error("Bitte 'erste' oder 'zweite' als Datenbank eingeben.");
+  }
   const pool = new Pool({ connectionString: url });
 
   const companies = await pool.query<{ id: string }>("SELECT id FROM company ORDER BY id");
